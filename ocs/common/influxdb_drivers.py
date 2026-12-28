@@ -73,6 +73,15 @@ class InfluxBlock:
     #: Tags to apply to the measurements.
     tags: InfluxTags
 
+    #: Source address, even when field tags change the measurement to the agent class.
+    agent_address: str = None
+
+    def _warn_timestamp_overflow(self, timestamp):
+        address = self.agent_address or self.measurement
+        feed = self.tags.shared_tags.get('feed')
+        print(f"Warning: Cannot convert {timestamp} to an InfluxDB compatible time. "
+              f"Source: {address}, feed: {feed}. Dropping this data point.")
+
     def _group_data(self):
         """Takes the block structured data and groups each data point in a set
         of fields so they can be combined with the corresponding timestamp.
@@ -174,8 +183,7 @@ class InfluxBlock:
         try:
             t_influx = timestamp2influxtime(timestamp, protocol='line')
         except OverflowError:
-            print(f"Warning: Cannot convert {timestamp} to an InfluxDB compatible time. "
-                  + "Dropping this data point.")
+            self._warn_timestamp_overflow(timestamp)
             return
 
         line = f"{self.measurement},{tags} {fields} {t_influx}"
@@ -223,8 +231,7 @@ class InfluxBlock:
         try:
             t_influx = timestamp2influxtime(timestamp, protocol='json')
         except OverflowError:
-            print(f"Warning: Cannot convert {timestamp} to an InfluxDB compatible time. "
-                  + "Dropping this data point.")
+            self._warn_timestamp_overflow(timestamp)
             return
 
         json = {
@@ -377,7 +384,8 @@ def format_data(data, feed, protocol):
             data=bv['data'],
             timestamps=bv['timestamps'],
             measurement=measurement,
-            tags=tags)
+            tags=tags,
+            agent_address=feed.get('agent_address'))
         blocks.append(block)
 
     # There is typically only one block, but just in case.

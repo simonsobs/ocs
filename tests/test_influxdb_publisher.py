@@ -133,21 +133,28 @@ def test_format_data_w_tags():
     assert format_data(data, feed, 'json') == expected
 
 
-def test_format_data_inf_time():
+@pytest.mark.parametrize("protocol", ["line", "json"])
+@pytest.mark.parametrize("tagged", [False, True])
+def test_format_data_inf_time(protocol, tagged, capsys):
     """Test passing unrealistically large time."""
 
     # Not a real feed, but this is all we need for Publisher.format_data
-    feed = {'agent_address': 'test_address',
-            'feed_name': 'test_feed'}
+    feed = {'agent_address': 'observatory.thermometer-1',
+            'agent_class': 'Thermometer',
+            'feed_name': 'temperatures'}
     data = {'test': {'block_name': 'test',
                      'timestamps': [1e1000],  # big enough time to cause OverflowError
                      'data': {'key1': [1]},
                      }
             }
+    if tagged:
+        data['test']['influxdb_tags'] = {'key1': {'_field': 'value'}}
 
-    # Returns empty list due to caught OverflowError
-    assert format_data(data, feed, 'line') == []
-    assert format_data(data, feed, 'json') == []
+    assert format_data(data, feed, protocol) == []
+    warning = capsys.readouterr().out
+    assert feed['agent_address'] in warning
+    assert feed['feed_name'] in warning
+    assert "Dropping this data point." in warning
 
 
 def test__get_credentials(tmp_path):

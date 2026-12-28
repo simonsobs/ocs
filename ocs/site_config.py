@@ -552,7 +552,7 @@ def get_config(args, agent_class=None):
     else:
         # Use the agent_class to figure it out...
         for dev in host_config.instances:
-            if dev['agent-class'] == agent_class:
+            if 'agent-class' in dev and dev['agent-class'] == agent_class:
                 if instance_config is not None:
                     raise RuntimeError(
                         f"Multiple matches found for agent-class={agent_class}"

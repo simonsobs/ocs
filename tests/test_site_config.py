@@ -1,7 +1,7 @@
 from unittest.mock import MagicMock, patch
 
 import pytest
-from ocs.site_config import get_control_client, CrossbarConfig
+from ocs.site_config import CrossbarConfig, add_arguments, get_config, get_control_client
 
 
 class TestGetControlClient:
@@ -62,3 +62,33 @@ class TestGetControlClient:
         config = CrossbarConfig.from_dict({"bin": "not/a/valid/path/to/crossbar"})
         with pytest.raises(RuntimeError):
             config.get_cmd('start')
+
+
+def test_get_config_skips_instance_with_misspelled_agent_class(tmp_path):
+    site_file = tmp_path / 'site.yaml'
+    site_file.write_text(
+        '''
+hub:
+  wamp_server: ws://localhost:8001/ws
+  wamp_realm: test_realm
+  address_root: observatory
+hosts:
+  localhost:
+    agent-instances:
+      - instance-id: misspelled
+        agent_class: OtherAgent
+      - instance-id: target
+        agent-class: TargetAgent
+''',
+        encoding='utf-8',
+    )
+
+    args = add_arguments().parse_args([
+        '--site-file', str(site_file), '--site-host', 'localhost',
+    ])
+    config = get_config(args, agent_class='TargetAgent')
+
+    assert config.instance.data['instance-id'] == 'target'
+
+    with pytest.raises(RuntimeError, match="Could not find matching device"):
+        get_config(args, agent_class='OtherAgent')

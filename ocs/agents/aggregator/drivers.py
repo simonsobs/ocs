@@ -398,14 +398,16 @@ class Provider:
         for block_name, block in self.blocks.items():
             if not block.timestamps:
                 continue
+            field = 'timestamps'
             try:
                 m = core.G3TimesampleMap()
                 m.times = g3_cast(block.timestamps, time=True)
-                for key, ts in block.data.items():
-                    m[key] = g3_cast(ts)
+                for field, ts in block.data.items():
+                    m[field] = g3_cast(ts)
             except Exception as e:
-                self.log.warn("Error received when casting timestream! {e}",
-                              e=e)
+                self.log.warn("Error casting timestream for {address}, block {block}, "
+                              "field {field}: {e}", address=self.address,
+                              block=block_name, field=field, e=e)
                 continue
             frame['blocks'].append(m)
             block_names.append(block_name)

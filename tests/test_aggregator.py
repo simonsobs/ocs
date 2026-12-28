@@ -10,6 +10,37 @@ from spt3g import core
 from ocs.agents.aggregator.drivers import Provider, g3_cast, make_filename
 
 
+@pytest.mark.parametrize("field", ["timestamps", "temperature"])
+def test_cast_warning_identifies_source(field):
+    address = 'observatory.thermometer.feeds.readings'
+    provider = Provider(address, 'test_sessid', 3, 1)
+    provider.save_to_block({
+        'sensor': {'block_name': 'sensor', 'timestamps': [time.time()],
+                   'data': {'temperature': [1]}},
+        'valid': {'block_name': 'valid', 'timestamps': [time.time()],
+                  'data': {'pressure': [2]}},
+    })
+    invalid = provider.blocks['sensor']
+    values = invalid.timestamps if field == 'timestamps' else invalid.data[field]
+
+    def cast(data, time=False):
+        if data is values:
+            raise ValueError('bad sample')
+        return g3_cast(data, time=time)
+
+    session = so3g.hk.HKSessionHelper(description="testing")
+    with patch('ocs.agents.aggregator.drivers.g3_cast', side_effect=cast), \
+            patch.object(provider, 'log') as log:
+        frame = provider.to_frame(hksess=session)
+
+    log.warn.assert_called_once()
+    args, kwargs = log.warn.call_args
+    message = args[0].format(**kwargs)
+    for detail in (address, 'sensor', field, 'bad sample'):
+        assert detail in message
+    assert list(frame['block_names']) == ['valid']
+
+
 def test_passing_float_in_provider_to_frame():
     """Float is the expected type we should be passing.
 
